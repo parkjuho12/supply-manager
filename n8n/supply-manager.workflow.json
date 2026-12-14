@@ -1,0 +1,3597 @@
+{
+  "name": "메신저 한마디로 끝나는 실습 소모품 관리 (2차)",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message",
+          "callback_query"
+        ],
+        "additionalFields": {}
+      },
+      "id": "bca87e51-b3f5-4f5f-90bb-2a55d377a644",
+      "name": "메신저 메시지 수신",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        160,
+        48
+      ],
+      "webhookId": "25ef7b2b-d5b3-4f5e-8f18-f92117ff33d8",
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "id": "181e15ed-79e2-4441-b6f0-b5018082e05c",
+      "name": "매일 09:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        176,
+        624
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "s2",
+              "name": "담당자메일",
+              "value": "you@example.com",
+              "type": "string"
+            },
+            {
+              "id": "s3",
+              "name": "담당자채팅ID",
+              "value": "YOUR_TELEGRAM_CHAT_ID",
+              "type": "string"
+            },
+            {
+              "id": "c4075a7d-1e18-4194-800d-bb5f08a86fbc",
+              "name": "현황판주소",
+              "value": "",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "9303a5cf-6326-4c5e-a2ef-a526e598a2bb",
+      "name": "설정",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        400,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "81ad7b65-68df-4c3d-bc20-c7f6c85d26f0",
+              "leftValue": "={{ $('메신저 메시지 수신').isExecuted || $('웹 채팅').isExecuted }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "3fa50a08-9311-483d-ba8a-b4217c3ce255",
+      "name": "흐름 구분",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        624,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "품목"
+        },
+        "options": {}
+      },
+      "id": "0c8ca65b-1954-42ab-9896-232356d46f4b",
+      "name": "품목 목록 조회",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        864,
+        48
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "destinationFieldName": "품목목록",
+        "options": {}
+      },
+      "id": "5cafd84a-1bc0-4241-8603-b69dcdbc368e",
+      "name": "품목 묶기",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        1088,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=메시지: {{ $('입력 정리').first().json.text }}\n보낸 사람: {{ $('입력 정리').first().json.이름 }}\n\n품목 목록(품목 / 별칭 / 관리단위 / 쓸 수 있는 단위):\n{{ $json.품목목록.filter(p => p['품목']).map(p => '- ' + p['품목'] + ' / ' + (p['별칭'] || '') + ' / ' + p['관리단위'] + ' / ' + (p['단위 환산'] || '')).join('\\n') }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "너는 학과 소모품 기록 도우미다. 소모품은 학과 사무실에 모아 두고, 사람들이 가져다 쓴다.\n사용자의 말을 {품목, 구분, 수량, 단위, 사용처}로 바꾼다.\n\n- 품목: 반드시 품목 목록의 '품목' 값 중 하나를 그대로 쓴다. 별칭을 참고한다. 목록에 없으면 비워 둔다.\n- 구분: '입고' 또는 '출고'.\n  · 가져갈게요/가져가요/씁니다/썼어요/다 썼어요 → 출고\n  · 들어왔어요/채웠어요/채워놨어요/입고 → 입고\n- 수량: 사용자가 말한 숫자를 그대로 쓴다(환산하지 않는다). 한=1, 두=2, 세=3, 네=4, 다섯=5. 소수 가능.\n- 단위: 사용자가 말한 단위를 그대로 쓴다(박스, 권, 개, 팩, 봉, 세트 등). 말하지 않았으면 빈 문자열.\n- 사용처: '실습실 A', '네트워크실습실', '301호'처럼 장소를 말했으면 그 호수를, 아니면 빈 문자열.\n- 품목·구분·수량 중 하나라도 확실하지 않으면 확실함=false, 되물을질문에 짧은 질문을 쓴다.\n- 계산이나 단위 환산은 하지 않는다. 환산은 다음 단계에서 한다.\n- 사용자가 말한 이름이 품목 목록의 여러 품목에 해당할 수 있으면(예: '건전지' → AA 건전지 / AAA 건전지, '토너' → 삼성 흑백토너 / OKI 토너, '테이프' → 여러 테이프) 절대 하나를 임의로 고르지 않는다. 확실함 false로 두고, 되물을질문에 후보를 나열해 묻는다.\n- 'A4'처럼 짧게 말해도 가장 자연스러운 품목(A4 → A4 용지)이 하나뿐이면 그 품목으로 본다."
+        }
+      },
+      "id": "5f8d831d-8834-4948-96bb-f1bc48b4f676",
+      "name": "AI 말 해석",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        1312,
+        48
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"품목\": \"A4 용지\",\n  \"구분\": \"출고\",\n  \"수량\": 2,\n  \"단위\": \"권\",\n  \"사용처\": \"실습실 A\",\n  \"확실함\": true,\n  \"되물을질문\": \"\"\n}"
+      },
+      "id": "92be6ef0-de61-4131-8874-d163717f7b13",
+      "name": "출력 형식 (말 해석)",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [
+        1408,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "3d1880c7-8e1a-484f-add1-664bb7b0d551",
+              "leftValue": "={{ $json.output.확실함 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "ba897b82-a873-453c-880a-4b232934a327",
+              "leftValue": "={{ $json.output.품목 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "bb91f678-a593-4553-abac-fe968836323d",
+              "leftValue": "={{ $json.output.수량 }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "c934bf44-a1d3-4055-b4be-7199dcfdbe5c",
+      "name": "해석 성공?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1808,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "입출고 기록"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "일시": "={{ $now.toFormat('yyyy-MM-dd HH:mm:ss') }}",
+            "품목": "={{ $('단위 환산·검증').first().json.output.품목 }}",
+            "구분": "={{ $('단위 환산·검증').first().json.output.구분 }}",
+            "수량": "={{ $('단위 환산·검증').first().json.환산수량 }}",
+            "말한 수량": "={{ $('단위 환산·검증').first().json.output.수량 }}",
+            "말한 단위": "={{ $('단위 환산·검증').first().json.output.단위 }}",
+            "사용처": "={{ $('단위 환산·검증').first().json.사용처 }}",
+            "보낸 사람": "={{ $('입력 정리').first().json.보낸사람 }}",
+            "원문 메시지": "={{ $('입력 정리').first().json.text }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "일시",
+              "displayName": "일시",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "품목",
+              "displayName": "품목",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "구분",
+              "displayName": "구분",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "수량",
+              "displayName": "수량",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "말한 수량",
+              "displayName": "말한 수량",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "말한 단위",
+              "displayName": "말한 단위",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "사용처",
+              "displayName": "사용처",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "보낸 사람",
+              "displayName": "보낸 사람",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "원문 메시지",
+              "displayName": "원문 메시지",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "84b5eb3e-d8d1-4b22-b4c4-ab679495ae1d",
+      "name": "입출고 기록 추가",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2048,
+        -48
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const v = $('단위 환산·검증').first().json;\nconst r = v.output;\nconst rows = $('품목 목록 조회').all().map(i => i.json);\nconst row = rows.find(x => x['품목'] === r['품목']) || {};\nconst 남은수량 = Math.round((r['구분'] === '입고' ? v.이전수량 + v.환산수량 : v.이전수량 - v.환산수량) * 100) / 100;\nreturn [{ json: {\n  품목: r['품목'], 구분: r['구분'],\n  말한수량: r['수량'], 말한단위: r['단위'],\n  수량: v.환산수량, 관리단위: v.관리단위,\n  이전수량: v.이전수량, 남은수량,\n  안전수량: Number(row['안전 수량'] || 0),\n}}];"
+      },
+      "id": "3ed050fa-9f33-433a-ac50-5619332b4418",
+      "name": "남은 수량 계산",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2272,
+        -48
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "품목"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "품목": "={{ $json.품목 }}",
+            "남은 수량": "={{ $json.남은수량 }}"
+          },
+          "matchingColumns": [
+            "품목"
+          ],
+          "schema": [
+            {
+              "id": "품목",
+              "displayName": "품목",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "별칭",
+              "displayName": "별칭",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "남은 수량",
+              "displayName": "남은 수량",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "안전 수량",
+              "displayName": "안전 수량",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "조달 기간(일)",
+              "displayName": "조달 기간(일)",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "최소 발주 단위",
+              "displayName": "최소 발주 단위",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "ee266006-75f0-4b75-acc2-eb31688cfebe",
+      "name": "남은 수량 갱신",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2480,
+        -48
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('입력 정리').first().json.chatId }}",
+        "text": "=✅ 기록했어요: {{ $('남은 수량 계산').first().json.품목 }} {{ $('남은 수량 계산').first().json.말한수량 }}{{ $('남은 수량 계산').first().json.말한단위 }} {{ $('남은 수량 계산').first().json.구분 }}{{ $('남은 수량 계산').first().json.말한단위 !== $('남은 수량 계산').first().json.관리단위 ? ' (= ' + $('남은 수량 계산').first().json.수량 + $('남은 수량 계산').first().json.관리단위 + ')' : '' }}\n남은 수량: {{ $('남은 수량 계산').first().json.남은수량 }}{{ $('남은 수량 계산').first().json.관리단위 }}{{ $('남은 수량 계산').first().json.남은수량 < $('남은 수량 계산').first().json.안전수량 ? '\\n⚠️ 안전 수량 이하입니다. 담당자에게 알려 둘게요.' : '' }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "31199157-66f7-40f5-8415-4a71e6248164",
+      "name": "기록 결과 답장",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2928,
+        -112
+      ],
+      "webhookId": "05469c1f-9075-4117-bf2a-51304b2f22d3",
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('입력 정리').first().json.chatId }}",
+        "text": "=🤔 {{ $json.output.되물을질문 || '어떤 품목을 몇 개 쓰셨는지(또는 채우셨는지) 다시 알려 주세요. 예) 토너 하나 썼어요' }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "37798cb1-e818-4616-bd79-163417cbb44f",
+      "name": "되묻기",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2272,
+        144
+      ],
+      "webhookId": "479a7167-60c3-4ff5-b73f-f778a953b9b1",
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "품목"
+        },
+        "options": {}
+      },
+      "id": "cd726c95-4fd8-4354-805e-6fa656201016",
+      "name": "재고현황 조회",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        864,
+        624
+      ],
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "입출고 기록"
+        },
+        "options": {}
+      },
+      "id": "af73b859-960a-4cf7-ab63-9308b2104cf7",
+      "name": "30일 사용 기록 조회",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1088,
+        624
+      ],
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// 시트는 시각을 '0:23:10'처럼 앞자리 0 없이 줄 때가 있어서 직접 읽음 (fromSQL은 이런 값을 못 읽음)\nconst at = (v) => { const s = String(v || ''); const m = s.match(/(\\d{4})-(\\d{1,2})-(\\d{1,2})[ T](\\d{1,2}):(\\d{1,2})(?::(\\d{1,2}))?/); if (m) return DateTime.fromObject({ year: +m[1], month: +m[2], day: +m[3], hour: +m[4], minute: +m[5], second: +(m[6] || 0) }); const d = DateTime.fromSQL(s); return d.isValid ? d : DateTime.fromISO(s); };\n// 소모품만 대상으로 일평균 사용량, 예상 소진일, 기본 발주량, 수량산출근거 계산\nconst stock = $('재고현황 조회').all().map(i => i.json);\nconst logs  = $('30일 사용 기록 조회').all().map(i => i.json);\nconst since = DateTime.now().minus({ days: 30 });\n\nreturn stock\n  .filter(s => s['품목'] && String(s['구분'] || '소모품') === '소모품')\n  .map(s => {\n    const used = logs\n      .filter(l => l['품목'] === s['품목'] && l['구분'] === '출고')\n      .filter(l => at(l['일시']) >= since)\n      .reduce((a, l) => a + Number(l['수량'] || 0), 0);\n    const 일평균 = used / 30;\n    const 남은수량 = Number(s['남은 수량'] || 0);\n    const 안전수량 = Number(s['안전 수량'] || 0);\n    const 조달기간 = Number(s['조달 기간(일)'] || 7);\n    const 최소단위 = Number(s['최소 발주 단위'] || 1);\n    const 단위 = String(s['관리단위'] || '개');\n    const 예상소진일 = 일평균 > 0 ? Math.floor(남은수량 / 일평균) : 999;\n    const 필요 = Math.max(0, 일평균 * (조달기간 + 30) + 안전수량 - 남은수량);\n    const 기본발주량 = Math.max(최소단위, Math.ceil(필요 / 최소단위) * 최소단위);\n    const r2 = x => Math.round(x * 100) / 100;\n    const 수량산출근거 =\n      `일평균 ${r2(일평균)}${단위}(최근 30일 ${r2(used)}${단위} ÷ 30) × (조달 ${조달기간}일 + 여유 30일) + 안전 ${안전수량} − 현보유 ${남은수량} = ${r2(필요)}${단위} → ${최소단위}${단위} 단위로 올림 ${기본발주량}${단위}`;\n    return { json: {\n      품목: s['품목'], 규격: s['규격/모델'] || '', 단위,\n      추정단가: Number(s['추정단가(VAT포함)'] || 0),\n      남은수량, 안전수량, 최근30일사용량: r2(used), 일평균사용량: r2(일평균),\n      예상소진일, 조달기간, 최소발주단위: 최소단위, 기본발주량, 수량산출근거,\n    }};\n  });"
+      },
+      "id": "8e54f93b-001b-49f7-8bed-6f4fa6f32c5b",
+      "name": "소진일 계산",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1312,
+        624
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "a9511ea9-8f9e-43eb-919c-2de77cf390c1",
+                    "leftValue": "={{ $json.예상소진일 }}",
+                    "rightValue": 3,
+                    "operator": {
+                      "type": "number",
+                      "operation": "lte"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "긴급"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "ae915ce1-0d06-40b1-8e9c-aaff8619aa47",
+                    "leftValue": "={{ $json.남은수량 }}",
+                    "rightValue": "={{ $json.안전수량 }}",
+                    "operator": {
+                      "type": "number",
+                      "operation": "lte"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "주의"
+            }
+          ]
+        },
+        "looseTypeValidation": true,
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "정상"
+        }
+      },
+      "id": "6c03023b-73e5-461d-99bd-08285a03287f",
+      "name": "긴급도 분류",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1520,
+        768
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=오늘: {{ $now.toFormat('yyyy-MM-dd') }}\n발주 검토 품목 {{ $json.count }}개:\n{{ $json.listText }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "너는 학과 실습실 소모품 발주 담당 보조다. 목록의 품목마다 기본 발주량을 출발점으로, 학사일정(시험 기간·방학·실습 집중 주간)과 사용 추세를 반영해 추천 수량을 정한다.\n- 목록의 모든 품목에 대해 하나씩 추천하고, 품목 이름은 목록과 똑같이 쓴다.\n- 추천 수량은 기본 발주량의 ±30% 안에서, 최소 발주 단위의 배수로 정한다.\n- 이유는 담당자가 바로 이해할 수 있게 한 문장으로 짧게 쓴다."
+        }
+      },
+      "id": "062a75fb-b77e-4066-9d6d-5ac6c680a5e2",
+      "name": "AI 발주 추천",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        1728,
+        432
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"추천\": [\n    { \"품목\": \"랜선 롤\", \"추천수량\": 5, \"이유\": \"재고가 없고 기말 실습이 몰려 기본량보다 조금 많게 추천\" }\n  ]\n}"
+      },
+      "id": "5831b4c9-5ece-4b6f-8722-fa26f38dd3da",
+      "name": "출력 형식 (발주 추천)",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [
+        1888,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "발주 요청"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "요청ID": "={{ $json['요청ID'] }}",
+            "요청일시": "={{ $json['요청일시'] }}",
+            "품목": "={{ $json['품목'] }}",
+            "규격/모델": "={{ $json['규격/모델'] }}",
+            "단위": "={{ $json['단위'] }}",
+            "현보유": "={{ $json['현보유'] }}",
+            "추천 수량": "={{ $json['추천 수량'] }}",
+            "추정단가(VAT포함)": "={{ $json['추정단가(VAT포함)'] }}",
+            "추정금액": "={{ $json['추정금액'] }}",
+            "수량산출근거": "={{ $json['수량산출근거'] }}",
+            "AI 이유": "={{ $json['AI 이유'] }}",
+            "상태": "={{ $json['상태'] }}",
+            "처리일시": "={{ $json['처리일시'] }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "요청ID",
+              "displayName": "요청ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "요청일시",
+              "displayName": "요청일시",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "품목",
+              "displayName": "품목",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "규격/모델",
+              "displayName": "규격/모델",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "단위",
+              "displayName": "단위",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "현보유",
+              "displayName": "현보유",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "추천 수량",
+              "displayName": "추천 수량",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "추정단가(VAT포함)",
+              "displayName": "추정단가(VAT포함)",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "추정금액",
+              "displayName": "추정금액",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "수량산출근거",
+              "displayName": "수량산출근거",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "AI 이유",
+              "displayName": "AI 이유",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "상태",
+              "displayName": "상태",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "처리일시",
+              "displayName": "처리일시",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "90af5a10-3de1-4297-a224-7b799eb05921",
+      "name": "발주 요청 저장",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2256,
+        432
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "발주 요청"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "요청ID": "={{ $json.요청ID }}",
+            "상태": "={{ $json.상태 }}",
+            "처리일시": "={{ $json.처리일시 }}"
+          },
+          "matchingColumns": [
+            "요청ID"
+          ],
+          "schema": [
+            {
+              "id": "요청ID",
+              "displayName": "요청ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "요청일시",
+              "displayName": "요청일시",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "품목",
+              "displayName": "품목",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "추천 수량",
+              "displayName": "추천 수량",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "AI 이유",
+              "displayName": "AI 이유",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "상태",
+              "displayName": "상태",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "처리일시",
+              "displayName": "처리일시",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "1569e2ba-baa7-43fb-976d-f9af6a762938",
+      "name": "승인 결과 기록",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1648,
+        1136
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "일일 점검 로그"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "점검일시": "={{ $now.toFormat('yyyy-MM-dd HH:mm:ss') }}",
+            "품목": "={{ $json.품목 }}",
+            "결과": "=정상 (약 {{ $json.예상소진일 }}일 여유)"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "점검일시",
+              "displayName": "점검일시",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "품목",
+              "displayName": "품목",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "결과",
+              "displayName": "결과",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "b6985ca9-1ff3-4e1a-83bf-45db27d1a45d",
+      "name": "일일 점검 로그",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1776,
+        816
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "## 흐름 A · 메시지 기록 (텔레그램 · 웹 채팅)\n메시지 수신(텔레그램·웹 채팅) → 입력 정리 → 품목 목록 조회 → AI 말 해석 → 단위 환산·검증 → 해석 성공? → 기록·수량 갱신 → 보낸 곳으로 답장 / 되묻기",
+        "height": 540,
+        "width": 2440,
+        "color": 4
+      },
+      "id": "b0aafd0f-c0f7-42c3-8949-09aeeb8e4a9a",
+      "name": "메모 A",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        720,
+        -128
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### 설치 시 확인할 곳\n- 설정: 담당자메일 · 담당자채팅ID\n- 시트 노드 8개: Document에서 시트 목록 선택",
+        "height": 300,
+        "width": 200,
+        "color": 3
+      },
+      "id": "5488a83d-0e15-4257-819f-31e856daba91",
+      "name": "메모 설정",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        368,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 흐름 B · 매일 점검과 발주 (매일 09:00)\n남은 수량·30일 기록 → 소진일 계산 → 발주 대상 정리 → AI 발주 추천(한 번에) → 발주 요청 저장 → ① 전체 내역 ② 승인 메시지(품목별 승인·보류, 전체 승인) / (정상) 점검 로그",
+        "height": 620,
+        "width": 2420,
+        "color": 6
+      },
+      "id": "69401089-c92e-4828-bb23-533a6e7366af",
+      "name": "메모 B",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        800,
+        448
+      ],
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// 말한 수량·단위를 관리단위로 환산하고, 품목·단위·재고가 말이 되는지 검증\n// 원칙: AI가 이미 되묻기로 판단했으면 AI의 질문을 그대로 쓴다. 코드는 AI가 확신한 경우만 검증한다.\nconst input = $input.first().json;\nconst ai = input.output || null;                       // AI 형식 오류 시 output 없음\nconst out = { ...(ai || {}) };\nconst msg = String($('입력 정리').first().json.text || '');\nconst rows = $('품목 목록 조회').all().map(i => i.json).filter(r => r['품목']);\n\n// 받침에 맞춰 은/는, 이/가 고르기\nconst josa = (w, withB, noB) => {\n  const c = String(w).charCodeAt(String(w).length - 1);\n  if (c < 0xAC00 || c > 0xD7A3) return w + withB;\n  return w + (((c - 0xAC00) % 28) ? withB : noB);\n};\nconst ask = (q) => { out['확실함'] = false; out['되물을질문'] = q; };\n\n// 메시지에 들어 있는 품목명·별칭으로 후보 찾기 (소모품만)\nconst isSupply = r => !String(r['구분'] || '소모품').startsWith('비품');\n// 메시지 단어(2글자 이상)가 품목명에 들어 있거나, 품목명·별칭이 메시지에 들어 있으면 후보\nconst words = msg.split(/\\s+/).map(w => w.replace(/(을|를|은|는|이|가|도|만|좀)$/, '')).filter(w => w.length >= 2);\nconst candidates = rows.filter(isSupply).filter(r => {\n  const terms = [r['품목'], ...String(r['별칭'] || '').split(',')].map(t => t.trim()).filter(t => t.length >= 2);\n  return terms.some(t => msg.includes(t)) || words.some(w => String(r['품목']).includes(w));\n});\nconst pickQuestion = () => {\n  if (candidates.length > 1 && candidates.length <= 6)\n    return `어느 품목인가요? ${candidates.map(c => c['품목']).join(' / ')} 중에서 골라 주세요.`;\n  return '어떤 소모품을 몇 개 쓰셨는지 알려 주세요. 예) A4 한 권 가져갈게요';\n};\n\nlet 환산수량 = 0, 관리단위 = '', 이전수량 = 0;\n\nconst 비품행 = rows.find(r => !isSupply(r) && (r['품목'] === out['품목'] || msg.includes(r['품목'])));\n\nif (비품행) {\n  // 0) 비품·기자재는 기록하지 않음\n  ask(`${josa(비품행['품목'], '은', '는')} 등록된 소모품이 아니에요. 비품·기자재는 학교 기자재 시스템을 이용해 주세요.`);\n} else if (!ai) {\n  // 1) AI가 형식을 못 맞춘 경우\n  ask(pickQuestion());\n} else if (out['확실함'] === false) {\n  // 2) AI가 이미 되묻기로 판단 → AI 질문 유지, 비어 있을 때만 보충\n  if (!String(out['되물을질문'] || '').trim()) ask(pickQuestion());\n} else {\n  // 3) AI가 확신한 경우만 코드로 검증\n  const row = rows.find(x => x['품목'] === out['품목']);\n  if (!row || !isSupply(row)) {\n    const name = out['품목'] || '말씀하신 품목';\n    ask(candidates.length > 1 ? pickQuestion()\n      : `${josa(name, '은', '는')} 등록된 소모품이 아니에요. 비품·기자재는 학교 기자재 시스템을 이용해 주세요.`);\n  } else {\n    관리단위 = String(row['관리단위'] || '').split('(')[0].trim();\n    이전수량 = Number(row['남은 수량'] || 0);\n\n    // '박스=1, 권=0.2' → { 박스: 1, 권: 0.2 }\n    const table = {};\n    String(row['단위 환산'] || '').split(',').forEach(s => {\n      const [u, v] = s.split('=').map(t => t && t.trim());\n      if (u && v && !isNaN(Number(v))) table[u] = Number(v);\n    });\n    table[관리단위] = table[관리단위] ?? 1;\n\n    const 단위 = String(out['단위'] || '').trim() || 관리단위;\n    const 배수 = table[단위];\n    const 수량 = Number(out['수량'] || 0);\n    const 품목 = row['품목'];\n    const 규격 = row['규격/모델'] ? ` (${row['규격/모델']})` : '';\n    // 가장 작은 단위로 다시 묻기 (대답하기 쉬움)\n    const 작은단위 = Object.entries(table).sort((a, b) => a[1] - b[1])[0][0];\n\n    if (배수 === undefined) {\n      ask(`'${단위}' 단위는 기록할 수 없어요. ${josa(품목, '은', '는')} ${Object.keys(table).join('·')} 단위로 기록해요${규격}. 몇 ${작은단위}인지 다시 알려 주세요.`);\n    } else if (!(수량 > 0)) {\n      ask(`${품목} 몇 ${단위}인지 알려 주세요. 예) ${품목} 2${단위} 가져갈게요`);\n    } else {\n      환산수량 = Math.round(수량 * 배수 * 10000) / 10000;\n      if (out['구분'] === '출고' && 이전수량 - 환산수량 < 0) {\n        ask(`${품목} 남은 수량이 ${이전수량}${관리단위}인데 ${환산수량}${관리단위} 출고는 많아요. 수량을 다시 확인해 주세요. (재고가 틀렸다면 담당자에게 실사를 요청해 주세요)`);\n      }\n    }\n    out['품목'] = 품목;\n    out['단위'] = 단위;\n  }\n}\n\n// 되물은 경우 이 말을 기억해 두고(5분), 기록에 성공하면 지움\nconst 대화키 = $('입력 정리').first().json.대화키;\nif (대화키) {\n  const sd = $getWorkflowStaticData('global');\n  sd.pending = sd.pending || {};\n  if (out['확실함'] === false) sd.pending[대화키] = { text: msg, q: String(out['되물을질문'] || ''), at: Date.now() };\n  else delete sd.pending[대화키];\n}\n\nreturn [{ json: {\n  output: out,\n  환산수량, 관리단위, 이전수량,\n  사용처: out['사용처'] || '미기재',\n}}];\n"
+      },
+      "id": "7dc8c9fb-8d70-4bd8-8cb7-5040ecd01394",
+      "name": "단위 환산·검증",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1616,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.1-flash-lite",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1264,
+        272
+      ],
+      "id": "9a8e3fa6-9393-49da-afcd-f375ebaec019",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "YOUR_GEMINI_CREDENTIAL_ID",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "public": true,
+        "initialMessages": "안녕하세요! 학과 소모품 기록 도우미예요.\n가져가거나 채운 소모품을 평소 말투로 알려 주세요.\n예) A4 한 권 가져갈게요",
+        "options": {
+          "allowedOrigins": "*",
+          "inputPlaceholder": "예) A4 한 권 가져갈게요",
+          "subtitle": "메시지 한마디로 기록·재고 확인",
+          "title": "학과 소모품 기록",
+          "responseMode": "lastNode"
+        }
+      },
+      "id": "25f74d74-0ebc-46ea-a91e-b690790c449c",
+      "name": "웹 채팅",
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        160,
+        192
+      ],
+      "webhookId": "ea0c75b9-b7bc-4761-a661-e96dd8458010"
+    },
+    {
+      "parameters": {
+        "jsCode": "// 텔레그램과 웹 채팅 입력을 같은 형태로 맞춤\n// 방금 봇이 되물었다면(5분 안) 앞의 말과 이번 답을 합쳐서 AI에 넘김 (예: \"건전지 4개\" → 되물음 → \"AA요\")\nconst tg = $('메신저 메시지 수신').isExecuted ? $('메신저 메시지 수신').first().json : null;\nconst web = $('웹 채팅').isExecuted ? $('웹 채팅').first().json : null;\nconst raw = tg ? String(tg.message.text || '') : String(web.chatInput || '');\nconst 대화키 = tg ? 'tg:' + tg.message.chat.id : 'web:' + String(web.sessionId || '');\nconst sd = $getWorkflowStaticData('global');\nsd.pending = sd.pending || {};\nconst now = Date.now();\nfor (const k of Object.keys(sd.pending)) if (now - sd.pending[k].at > 5 * 60 * 1000) delete sd.pending[k];\nconst prev = sd.pending[대화키];\nconst text = prev ? `${prev.text} (봇이 되물음: ${prev.q} → 사용자 답: ${raw})`.slice(-400) : raw;\nreturn [{ json: {\n  채널: tg ? 'telegram' : 'web',\n  text,\n  원래말: raw,\n  이어서: !!prev,\n  대화키,\n  보낸사람: tg ? String(tg.message.from.id) : 'web:' + String(web.sessionId || '').slice(0, 8),\n  이름: tg ? String(tg.message.from.first_name || '') : '웹 사용자',\n  chatId: tg ? tg.message.chat.id : null,\n}}];"
+      },
+      "id": "90a40155-cc82-473e-937f-d37637f91cf3",
+      "name": "입력 정리",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        752,
+        176
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "f56c9749-33d5-470e-91cc-bb5e229d957d",
+              "leftValue": "={{ $('입력 정리').first().json.채널 }}",
+              "rightValue": "telegram",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "9f11204b-16b0-4dc9-9c84-b8c97bcadea6",
+      "name": "채널? (기록)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2704,
+        -48
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "3084c11e-8e8c-400d-8037-efce34f4f5c3",
+              "leftValue": "={{ $('입력 정리').first().json.채널 }}",
+              "rightValue": "telegram",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "238b70e8-6bbb-4d32-b7d7-fa9d777e7128",
+      "name": "채널? (되묻기)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2048,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "666083c0-d2d8-40e0-8791-318076ee3471",
+              "name": "output",
+              "value": "=✅ 기록했어요: {{ $('남은 수량 계산').first().json.품목 }} {{ $('남은 수량 계산').first().json.말한수량 }}{{ $('남은 수량 계산').first().json.말한단위 }} {{ $('남은 수량 계산').first().json.구분 }}{{ $('남은 수량 계산').first().json.말한단위 !== $('남은 수량 계산').first().json.관리단위 ? ' (= ' + $('남은 수량 계산').first().json.수량 + $('남은 수량 계산').first().json.관리단위 + ')' : '' }}\n남은 수량: {{ $('남은 수량 계산').first().json.남은수량 }}{{ $('남은 수량 계산').first().json.관리단위 }}{{ $('남은 수량 계산').first().json.남은수량 < $('남은 수량 계산').first().json.안전수량 ? '\\n⚠️ 안전 수량 이하입니다. 담당자에게 알려 둘게요.' : '' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b6b7b504-003a-4756-9f7c-36d3cde42b64",
+      "name": "웹 답장 (기록)",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2928,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b7b3df20-7f41-4c8f-b1be-efcec0831f3e",
+              "name": "output",
+              "value": "=🤔 {{ $json.output.되물을질문 || '어떤 품목을 몇 개 쓰셨는지(또는 채우셨는지) 다시 알려 주세요. 예) 토너 하나 썼어요' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "95041406-a1e4-4223-ae61-cedb76e8555f",
+      "name": "웹 답장 (되묻기)",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2272,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "630458a6-189e-4fc1-bf73-648502c8f9be",
+              "leftValue": "={{ !!$json.callback_query }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "f0958a9d-991f-425a-9b8d-9a0ac641c288",
+      "name": "승인 버튼?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        512,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 텔레그램 버튼 해석: A=전체 승인, a/h=항목 승인/보류, v=상세 보기, l=목록(쪽), x=빈 칸\nconst cq = $('메신저 메시지 수신').first().json.callback_query;\nconst data = String(cq.data || '');\nlet act = data.split(':')[0];\nconst key = data.split(':').slice(1).join(':');\nif (act === 'approve') act = 'a';\nif (act === 'hold') act = 'h';\nlet batch = key.split(':')[0], view = 0, page = 0;\nif (act === 'a' || act === 'h') batch = key.split('-')[0];\nif (act === 'v') view = Number(key.split(':')[1]) || 1;\nif (act === 'l') page = Number(key.split(':')[1]) || 0;\nreturn [{ json: {\n  act, key, batch, view, page,\n  처리일시: $now.toFormat('yyyy-MM-dd HH:mm:ss'),\n  처리자: cq.from.first_name || String(cq.from.id),\n  queryId: cq.id, chatId: cq.message.chat.id, messageId: cq.message.message_id,\n}}];\n"
+      },
+      "id": "55accb5a-1960-4a51-bfc2-0166e7cf2ed6",
+      "name": "승인 해석",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        752,
+        1232
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "callback",
+        "queryId": "={{ $('승인 해석').first().json.queryId }}",
+        "additionalFields": {
+          "text": "={{ $('승인 메시지 다시 쓰기').first().json.answer }}"
+        }
+      },
+      "id": "334394d7-6a3e-4918-931b-8e96269d3cf4",
+      "name": "버튼 응답",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2096,
+        1248
+      ],
+      "webhookId": "05fd1f69-33d7-41af-8a8c-170fe320fca7",
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "content": "## 흐름 C · 발주 승인 처리 (담당자가 텔레그램 버튼을 누를 때)\n버튼 해석 → 발주 요청 읽기 → 바꿀 요청 결정 → 시트 기록 → 화면 결정(목록 / 항목 상세 / 모두 끝) → 같은 메시지를 그 화면으로 바꿈",
+        "height": 560,
+        "width": 2340,
+        "color": 4
+      },
+      "id": "deca5897-c9c0-4a7f-9aa1-89d52fc0ecc4",
+      "name": "메모 C",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1040,
+        1120
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 소진일 계산 결과에서 발주 검토 대상(긴급·주의)을 골라 한 번에 AI에 넘길 목록으로 묶음\nconst rows = $input.all().map(i => i.json);\nconst pick = rows\n  .map(r => ({ ...r, 긴급도: r.예상소진일 <= 3 ? '긴급' : (r.남은수량 <= r.안전수량 ? '주의' : null) }))\n  .filter(r => r.긴급도)\n  .sort((a, b) => (a.긴급도 === b.긴급도 ? 0 : a.긴급도 === '긴급' ? -1 : 1) || a.예상소진일 - b.예상소진일);\nif (!pick.length) return [];\nconst listText = pick.map((r, i) =>\n  `${i + 1}. [${r.긴급도}] ${r.품목} | 남은 ${r.남은수량}${r.단위} (안전 ${r.안전수량}) | 최근 30일 ${r.최근30일사용량} (일평균 ${r.일평균사용량}) | 예상 소진 ${r.예상소진일}일 뒤 | 조달 ${r.조달기간}일 | 최소단위 ${r.최소발주단위} | 기본 발주량 ${r.기본발주량}`\n).join('\\n');\nreturn [{ json: { count: pick.length, items: pick, listText } }];\n"
+      },
+      "id": "7d7c1660-b30e-4311-988a-d131cd9d0b60",
+      "name": "발주 대상 정리",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1504,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// AI 추천을 품목별 발주 요청 행으로 만듦 (추천 수량은 기본 발주량의 ±30%, 최소 발주 단위로 맞춤)\nconst base = $('발주 대상 정리').first().json.items;\nconst recs = (($input.first().json.output || {}).추천) || [];\nconst batch = $execution.id;\nconst now = $now.toFormat('yyyy-MM-dd HH:mm:ss');\nreturn base.map((r, i) => {\n  const ai = recs.find(x => String(x.품목 || '').trim() === r.품목) || {};\n  const unit = Number(r.최소발주단위) || 1;\n  const lo = Math.ceil(r.기본발주량 * 0.7), hi = Math.max(lo, Math.floor(r.기본발주량 * 1.3));\n  let q = Number(ai.추천수량);\n  if (!(q > 0)) q = r.기본발주량;\n  q = Math.min(Math.max(q, lo), hi);\n  q = Math.max(unit, Math.ceil(q / unit) * unit);\n  if (q > hi && q - unit >= lo) q -= unit;\n  return { json: {\n    요청ID: `${batch}-${i + 1}`, 요청일시: now, 품목: r.품목, '규격/모델': r.규격 || '', 단위: r.단위,\n    현보유: r.남은수량, '추천 수량': q, '추정단가(VAT포함)': r.추정단가 || 0, 추정금액: (r.추정단가 || 0) * q,\n    수량산출근거: `${r.긴급도} · 약 ${r.예상소진일}일 뒤 소진 | ${r.수량산출근거 || ''}${q !== r.기본발주량 ? ` → AI 조정 ${q}${r.단위}` : ''}`, 'AI 이유': ai.이유 || '기본 발주량 기준으로 추천', 상태: '대기', 처리일시: '',\n    번호: i + 1, 긴급도: r.긴급도, 예상소진일: r.예상소진일, 최근30일사용량: r.최근30일사용량,\n  }};\n});\n"
+      },
+      "id": "d534d169-6d2d-4fde-9bfb-f972ebff1852",
+      "name": "발주 요청 만들기",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2032,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 소진 예상 문구: 999(최근 사용 없음)와 0일을 사람이 읽기 쉽게\nconst dd = (d) => (d >= 999 ? '최근 사용 없음' : d <= 0 ? '오늘 소진' : `약 ${d}일 뒤 소진`);\n// 승인 메시지(지금 확인할 품목 상세 + 진행 상황) 글을 만듦\nfunction approvalText(head, items, cur, doneLine) {\n  const cnt = `승인 ${items.filter(i => i.s === '승인').length} · 보류 ${items.filter(i => i.s === '보류').length} · 대기 ${items.filter(i => i.s === '대기').length}`;\n  if (!cur) {\n    const held = items.filter(i => i.s === '보류');\n    return [`${head} · 처리 완료`, cnt, held.length ? '보류한 품목\\n' + held.map(i => `${i.n}. ${i.품목}`).join('\\n') : '', doneLine].filter(Boolean).join('\\n\\n');\n  }\n  const money = Number(cur.금액) ? ` (약 ${Number(cur.금액).toLocaleString('ko-KR')}원)` : '';\n  return [\n    `${head} · ${cur.n}/${items.length}번`,\n    `${cur.n}. ${cur.품목}${cur.규격 ? ` (${cur.규격})` : ''}\\n${cur.근거}\\n남은 ${cur.현보유}${cur.u} → 추천 ${cur.q}${cur.u}${money}\\n이유: ${cur.이유 || '-'}`,\n    `진행: ${cnt}`,\n  ].join('\\n\\n');\n}\n// 아침 메시지 두 장을 만듦: ① 전체 내역(버튼 없음) ② 승인 메시지(1번부터, 버튼)\nconst rows = $('발주 요청 만들기').all().map(i => i.json);\nconst batch = String(rows[0].요청ID).split('-')[0];\nconst day = $now.setLocale('ko').toFormat('M/d (ccc)');\nconst items = rows.map(r => ({ n: r.번호, id: r.요청ID, 품목: r.품목, 규격: r['규격/모델'], q: r['추천 수량'], u: r.단위, s: '대기',\n  급: r.긴급도, 근거: `${r.긴급도} · ${dd(r.예상소진일)}`, 현보유: r.현보유, 금액: r.추정금액, 이유: r['AI 이유'], 일: r.예상소진일 }));\nconst line = i => `${i.n}. ${i.품목} — 추천 ${i.q}${i.u}  (남은 ${i.현보유}${i.u}, ${dd(i.일)})`;\nconst sec = (lb, list) => list.length ? `■ ${lb}\\n` + list.map(line).join('\\n') : '';\nconst total = items.reduce((s, i) => s + (Number(i.금액) || 0), 0);\nconst summary = [\n  `[오늘의 발주 검토] ${day} · ${items.length}건`,\n  sec('긴급 (3일 안에 소진)', items.filter(i => i.급 === '긴급')),\n  sec('주의 (안전 수량 이하)', items.filter(i => i.급 !== '긴급')),\n  total ? `추정 금액 합계: 약 ${total.toLocaleString('ko-KR')}원` : '',\n  '아래 메시지에서 하나씩 승인하거나 전체 승인하세요.',\n].filter(Boolean).join('\\n\\n');\nconst cur = items[0];\nconst text = approvalText('[발주 승인]', items, cur, '');\nreturn [{ json: { summary, text, aText: `${cur.n}번 승인`, aData: `a:${cur.id}`, hText: `${cur.n}번 보류`, hData: `h:${cur.id}`, allData: `A:${batch}` } }];\n"
+      },
+      "id": "9cc9b955-380e-4826-9bed-2e79acf81cca",
+      "name": "승인 메시지 만들기",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2480,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "발주 요청"
+        },
+        "options": {}
+      },
+      "id": "e0020b73-3802-4992-80d0-f9513fc96a84",
+      "name": "발주 요청 읽기",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        976,
+        1232
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// 이번에 상태를 바꿀 요청 결정 (보기·목록 버튼이거나 이미 처리된 건이면 건너뜀)\nconst c = $('승인 해석').first().json;\nconst rows = $input.all().map(i => i.json).filter(r => String(r['요청ID']).startsWith(c.batch + '-'));\nlet targets = [];\nif (c.act === 'A') targets = rows.filter(r => r['상태'] === '대기').map(r => ({ 요청ID: r['요청ID'], 상태: '승인' }));\nif (c.act === 'a' || c.act === 'h') targets = rows.filter(r => r['요청ID'] === c.key && r['상태'] === '대기').map(r => ({ 요청ID: r['요청ID'], 상태: c.act === 'a' ? '승인' : '보류' }));\nif (!targets.length) return [{ json: { skip: true } }];\nreturn targets.map(t => ({ json: { ...t, 처리일시: c.처리일시 } }));\n"
+      },
+      "id": "f0cdbfda-9212-48f3-87c7-8db0dc248cdc",
+      "name": "승인 대상 결정",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        1232
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "3da32349-b715-438f-9729-881ef042fa56",
+              "leftValue": "={{ $json.skip !== true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "85ebf824-03ef-44fa-a5ac-aa6fb4c2f09e",
+      "name": "변경 있음?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1424,
+        1232
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 승인 메시지(지금 확인할 품목 상세 + 진행 상황) 글을 만듦\nfunction approvalText(head, items, cur, doneLine) {\n  const cnt = `승인 ${items.filter(i => i.s === '승인').length} · 보류 ${items.filter(i => i.s === '보류').length} · 대기 ${items.filter(i => i.s === '대기').length}`;\n  if (!cur) {\n    const held = items.filter(i => i.s === '보류');\n    return [`${head} · 처리 완료`, cnt, held.length ? '보류한 품목\\n' + held.map(i => `${i.n}. ${i.품목}`).join('\\n') : '', doneLine].filter(Boolean).join('\\n\\n');\n  }\n  const money = Number(cur.금액) ? ` (약 ${Number(cur.금액).toLocaleString('ko-KR')}원)` : '';\n  return [\n    `${head} · ${cur.n}/${items.length}번`,\n    `${cur.n}. ${cur.품목}${cur.규격 ? ` (${cur.규격})` : ''}\\n${cur.근거}\\n남은 ${cur.현보유}${cur.u} → 추천 ${cur.q}${cur.u}${money}\\n이유: ${cur.이유 || '-'}`,\n    `진행: ${cnt}`,\n  ].join('\\n\\n');\n}\n// 버튼을 누른 뒤 승인 메시지를 다시 씀: 다음 대기 품목(screen 1) 또는 처리 완료(screen 0)\nconst c = $('승인 해석').first().json;\nconst all = $('발주 요청 읽기').all().map(i => i.json).filter(r => String(r['요청ID']).startsWith(c.batch + '-'));\nif (!all.length) return [];\nconst changed = $('승인 대상 결정').all().map(i => i.json).filter(x => !x.skip);\nconst st = {};\nall.forEach(r => { st[r['요청ID']] = r['상태'] || '대기'; });\nchanged.forEach(x => { st[x.요청ID] = x.상태; });\nconst items = all.map((r, i) => {\n  const n = Number(String(r['요청ID']).split('-').pop());\n  const basis = String(r['수량산출근거'] || '');\n  return { n: Number.isFinite(n) ? n : i + 1, id: r['요청ID'], 품목: r['품목'], 규격: r['규격/모델'], q: r['추천 수량'], u: r['단위'],\n    s: st[r['요청ID']], 근거: basis.split(' | ')[0], 현보유: r['현보유'], 금액: r['추정금액'], 이유: r['AI 이유'] };\n}).sort((a, b) => a.n - b.n);\nconst pending = items.filter(it => it.s === '대기');\nconst me = items.find(it => it.id === c.key);\nconst cur = pending.find(it => it.n > (me ? me.n : 0)) || pending[0] || null;\nconst text = approvalText('[발주 승인]', items, cur, `처리: ${c.처리자} ${c.처리일시.slice(5, 16)}`);\nconst answer = changed.length ? (c.act === 'A' ? `${changed.length}건 승인했어요` : `${changed[0].상태} 처리했어요`) : '이미 처리된 요청이에요';\nreturn [{ json: {\n  screen: cur ? 1 : 0, text, answer,\n  aText: cur ? `${cur.n}번 승인` : '-', aData: cur ? `a:${cur.id}` : 'x',\n  hText: cur ? `${cur.n}번 보류` : '-', hData: cur ? `h:${cur.id}` : 'x',\n  allData: `A:${c.batch}`,\n}}];\n"
+      },
+      "id": "fb2458ab-1432-469b-a89c-59903ec4b790",
+      "name": "승인 메시지 다시 쓰기",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1872,
+        1248
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "editMessageText",
+        "chatId": "={{ $('승인 해석').first().json.chatId }}",
+        "messageId": "={{ $('승인 해석').first().json.messageId }}",
+        "text": "={{ $('승인 메시지 다시 쓰기').first().json.text }}",
+        "additionalFields": {}
+      },
+      "id": "6c136bc8-3f7f-40d9-b7c0-def73d9964a9",
+      "name": "승인 메시지 마무리",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2784,
+        1216
+      ],
+      "webhookId": "463a36b8-ccbe-49b3-909c-c0f9c2a56946",
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "editMessageText",
+        "chatId": "={{ $('승인 해석').first().json.chatId }}",
+        "messageId": "={{ $('승인 해석').first().json.messageId }}",
+        "replyMarkup": "inlineKeyboard",
+        "text": "={{ $('승인 메시지 다시 쓰기').first().json.text }}",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "={{ $('승인 메시지 다시 쓰기').first().json.aText }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $('승인 메시지 다시 쓰기').first().json.aData }}"
+                    }
+                  },
+                  {
+                    "text": "={{ $('승인 메시지 다시 쓰기').first().json.hText }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $('승인 메시지 다시 쓰기').first().json.hData }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "남은 항목 전체 승인",
+                    "additionalFields": {
+                      "callback_data": "={{ $('승인 메시지 다시 쓰기').first().json.allData }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {}
+      },
+      "id": "ed1761bf-0abb-4ca1-b11c-4f52dec3530a",
+      "name": "상세 화면 표시",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2560,
+        1264
+      ],
+      "webhookId": "043d4612-814c-479b-8d47-7e598ef38a8f",
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "expression",
+        "numberOutputs": 2,
+        "output": "={{ $('승인 메시지 다시 쓰기').first().json.screen }}",
+        "looseTypeValidation": true
+      },
+      "id": "6e907360-358b-42aa-8c1c-bf8c6f5cf0bb",
+      "name": "화면 선택",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        2320,
+        1248
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('설정').first().json.담당자채팅ID }}",
+        "text": "={{ $('승인 메시지 만들기').first().json.text }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "={{ $('승인 메시지 만들기').first().json.aText }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $('승인 메시지 만들기').first().json.aData }}"
+                    }
+                  },
+                  {
+                    "text": "={{ $('승인 메시지 만들기').first().json.hText }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $('승인 메시지 만들기').first().json.hData }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "전체 승인",
+                    "additionalFields": {
+                      "callback_data": "={{ $('승인 메시지 만들기').first().json.allData }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "79e7c121-1e1d-43b8-bbb9-55d46a38489f",
+      "name": "담당자 승인 요청",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2928,
+        432
+      ],
+      "webhookId": "ba3d8290-859f-42df-9266-c0a0b82ed308",
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('설정').first().json.담당자채팅ID }}",
+        "text": "={{ $json.summary }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "049bc708-e634-47b4-97d0-9a2e8e664ca0",
+      "name": "전체 내역 보내기",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2704,
+        432
+      ],
+      "webhookId": "810fc80d-2d56-4702-be1e-f9ca513f6674",
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "path": "order-list",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "*"
+        }
+      },
+      "id": "77216c55-8430-4cae-9a05-0f354bb2273e",
+      "name": "목록 API",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        528,
+        1904
+      ],
+      "webhookId": "b15d2284-3f6e-47a9-a1d2-8a50c8cc97b9"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "발주 요청"
+        },
+        "options": {}
+      },
+      "id": "76dc3796-2c71-490c-8296-f708576daf64",
+      "name": "발주 요청 읽기 (목록)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        736,
+        1904
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// [API] 발주 목록: 가장 최근 묶음(또는 ?batch=) 의 발주 요청을 JSON으로 돌려줌\nconst q = ($('목록 API').first().json.query) || {};\nconst rows = $('발주 요청 읽기 (목록)').all().map(i => i.json).filter(r => r['요청ID']);\nconst groups = {};\nrows.forEach(r => { const b = String(r['요청ID']).split('-')[0]; (groups[b] = groups[b] || []).push(r); });\nconst order = Object.keys(groups).sort((a, b) => String(groups[b][0]['요청일시']).localeCompare(String(groups[a][0]['요청일시'])) || Number(b) - Number(a));\nconst batch = q.batch && groups[q.batch] ? String(q.batch) : (order[0] || '');\nconst items = (groups[batch] || []).map(r => {\n  const basis = String(r['수량산출근거'] || '');\n  return { id: r['요청ID'], no: Number(String(r['요청ID']).split('-').pop()) || 0, name: r['품목'], spec: r['규격/모델'] || '', unit: r['단위'] || '',\n    stock: r['현보유'], qty: r['추천 수량'], price: Number(r['추정단가(VAT포함)']) || 0, amount: Number(r['추정금액']) || 0,\n    level: basis.startsWith('긴급') ? '긴급' : '주의', summary: basis.split(' | ')[0], basis: basis.split(' | ')[1] || '',\n    reason: r['AI 이유'] || '', status: r['상태'] || '대기', processedAt: r['처리일시'] || '' };\n}).sort((a, b) => a.no - b.no);\nreturn [{ json: { ok: true, batch, requestedAt: batch ? String(groups[batch][0]['요청일시'] || '') : '',\n  batches: order.slice(0, 10).map(b => ({ batch: b, requestedAt: String(groups[b][0]['요청일시'] || ''), count: groups[b].length })), items } }];\n"
+      },
+      "id": "11eca969-f4c8-422a-9114-b9ced9f8926c",
+      "name": "목록 정리",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        1904
+      ]
+    },
+    {
+      "parameters": {
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Access-Control-Allow-Origin",
+                "value": "*"
+              }
+            ]
+          }
+        }
+      },
+      "id": "87b23fe7-015e-4528-80a6-9e80459c1315",
+      "name": "목록 응답",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1184,
+        1904
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "order-action",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "*"
+        }
+      },
+      "id": "6abadb97-32f5-4aa8-bce7-a761b9b8ef87",
+      "name": "처리 API",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        528,
+        2096
+      ],
+      "webhookId": "297a163f-8db5-42e9-b2e8-e49a4e5f23bd"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "발주 요청"
+        },
+        "options": {}
+      },
+      "id": "2f3c4e9f-03a2-4791-9e0f-34a9502c31c6",
+      "name": "발주 요청 읽기 (처리)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        736,
+        2096
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// [API] 승인 처리: act = a(승인) / h(보류) / A(남은 항목 전체 승인) / u(대기로 되돌리기)\nconst b = $('처리 API').first().json.body || {};\nconst act = String(b.act || ''), id = String(b.id || ''), batch = String(b.batch || id.split('-')[0]);\nconst now = $now.toFormat('yyyy-MM-dd HH:mm:ss');\nconst rows = $input.all().map(i => i.json).filter(r => String(r['요청ID']).startsWith(batch + '-'));\nlet t = [];\nif (act === 'A') t = rows.filter(r => r['상태'] === '대기').map(r => ({ 요청ID: r['요청ID'], 상태: '승인', 처리일시: now }));\nif (act === 'a' || act === 'h') t = rows.filter(r => r['요청ID'] === id && r['상태'] === '대기').map(r => ({ 요청ID: r['요청ID'], 상태: act === 'a' ? '승인' : '보류', 처리일시: now }));\nif (act === 'u') t = rows.filter(r => r['요청ID'] === id && r['상태'] !== '대기').map(r => ({ 요청ID: r['요청ID'], 상태: '대기', 처리일시: '' }));\nif (!t.length) return [{ json: { skip: true, batch } }];\nreturn t.map(x => ({ json: { ...x, batch } }));\n"
+      },
+      "id": "48812e67-d3f2-4403-952f-e026bed4c176",
+      "name": "처리 결정",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        2096
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "4eea6b76-0008-4768-a0b1-a1af28a3544d",
+              "leftValue": "={{ $json.skip !== true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "c65915d1-4b22-4b92-9575-22c47d0bcac2",
+      "name": "바꿀 것 있음?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1184,
+        2096
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "발주 요청"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "요청ID": "={{ $json.요청ID }}",
+            "상태": "={{ $json.상태 }}",
+            "처리일시": "={{ $json.처리일시 }}"
+          },
+          "matchingColumns": [
+            "요청ID"
+          ],
+          "schema": [
+            {
+              "id": "요청ID",
+              "displayName": "요청ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "요청일시",
+              "displayName": "요청일시",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "품목",
+              "displayName": "품목",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "추천 수량",
+              "displayName": "추천 수량",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "AI 이유",
+              "displayName": "AI 이유",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "상태",
+              "displayName": "상태",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "처리일시",
+              "displayName": "처리일시",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "0965c5d9-5579-4884-a227-2e00e9f6fc4e",
+      "name": "처리 결과 기록",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1408,
+        2016
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// [API] 처리 결과: 바뀐 건수와 묶음 전체의 최신 상태를 돌려줌\nconst ch = $('처리 결정').all().map(i => i.json);\nconst batch = ch[0].batch;\nconst changed = ch.filter(x => !x.skip);\nconst statuses = {}, processedAt = {};\n$('발주 요청 읽기 (처리)').all().map(i => i.json).filter(r => String(r['요청ID']).startsWith(batch + '-'))\n  .forEach(r => { statuses[r['요청ID']] = r['상태'] || '대기'; processedAt[r['요청ID']] = r['처리일시'] || ''; });\nchanged.forEach(x => { statuses[x.요청ID] = x.상태; processedAt[x.요청ID] = x.처리일시; });\nreturn [{ json: { ok: true, batch, changed: changed.length, statuses, processedAt } }];\n"
+      },
+      "id": "cde0d3dc-68cc-43f1-833b-6b3afd7d4123",
+      "name": "처리 결과 정리",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1616,
+        2112
+      ]
+    },
+    {
+      "parameters": {
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Access-Control-Allow-Origin",
+                "value": "*"
+              }
+            ]
+          }
+        }
+      },
+      "id": "5d6392a5-c784-43b4-8a69-26847c1e7e76",
+      "name": "처리 응답",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1888,
+        2112
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "order-run",
+        "options": {
+          "allowedOrigins": "*"
+        }
+      },
+      "id": "9b689010-90b0-4227-8abf-b134ae5d3ef4",
+      "name": "점검 실행 API",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        528,
+        2304
+      ],
+      "webhookId": "35876a54-d136-4484-ac32-f1e0bf9967fd"
+    },
+    {
+      "parameters": {
+        "content": "## 흐름 D · 담당자 웹 화면용 API (프론트엔드는 따로 배포)\nGET /webhook/order-list → 최근 발주 요청 목록 · POST /webhook/order-action (act, id, batch) → 승인·보류 기록 · POST /webhook/order-run → 흐름 B 점검 실행",
+        "height": 700,
+        "width": 1700,
+        "color": 4
+      },
+      "id": "d62a24d6-7c23-4686-b805-a2922faa59fc",
+      "name": "메모 D",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        400,
+        1760
+      ]
+    },
+    {
+      "parameters": {
+        "path": "supply-overview",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "*"
+        }
+      },
+      "id": "ad310bb8-34e3-419f-80fc-35a570f96e5e",
+      "name": "현황 API",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        528,
+        2640
+      ],
+      "webhookId": "061966b9-a997-4b5e-b457-59046067fcdf"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "품목"
+        },
+        "options": {}
+      },
+      "id": "fc89d085-0224-404d-b956-881a4e835e9a",
+      "name": "품목 읽기 (현황)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        736,
+        2640
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "입출고 기록"
+        },
+        "options": {}
+      },
+      "id": "f2c45068-51b6-419b-bc15-ec8de043dba4",
+      "name": "기록 읽기 (현황)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        960,
+        2640
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "발주 요청"
+        },
+        "options": {}
+      },
+      "id": "1dff212e-d728-4e70-bb54-ed411b1b6088",
+      "name": "발주 요청 읽기 (현황)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1184,
+        2640
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// [API] 현황판: 품목·입출고 기록·발주 요청을 읽어 웹 현황판에 필요한 형태로 돌려줌 (보기 전용)\nconst items = $('품목 읽기 (현황)').all().map(i => i.json).filter(r => r['품목']);\nconst logs = $('기록 읽기 (현황)').all().map(i => i.json).filter(r => r['품목']);\nconst reqs = $('발주 요청 읽기 (현황)').all().map(i => i.json).filter(r => r['요청ID']);\nconst now = DateTime.now().setZone('Asia/Seoul');\n// 시트는 시각을 '0:23:10'처럼 앞자리 0 없이 줄 때가 있어서 직접 읽음 (fromSQL은 이런 값을 못 읽음)\nconst at = (v) => { const s = String(v || ''); const m = s.match(/(\\d{4})-(\\d{1,2})-(\\d{1,2})[ T](\\d{1,2}):(\\d{1,2})(?::(\\d{1,2}))?/); if (m) return DateTime.fromObject({ year: +m[1], month: +m[2], day: +m[3], hour: +m[4], minute: +m[5], second: +(m[6] || 0) }); const d = DateTime.fromSQL(s); return d.isValid ? d : DateTime.fromISO(s); };\nconst r1 = x => Math.round(x * 10) / 10;\nconst mask = s => { s = String(s || '').trim(); if (/^\\d+$/.test(s)) return '텔레그램'; if (/^web:/.test(s)) return '웹'; s = s.replace(/^(학생|조교|교수)\\s*/, ''); return s ? s[0] + '○○' : '-'; };\n\n// 재고 현황 (소모품만)\nconst since30 = now.minus({ days: 30 });\nconst stock = items.filter(s => String(s['구분'] || '소모품') === '소모품').map(s => {\n  const used = logs.filter(l => l['품목'] === s['품목'] && l['구분'] === '출고' && at(l['일시']) >= since30)\n    .reduce((a, l) => a + Number(l['수량'] || 0), 0);\n  const avg = used / 30;\n  const left = Number(s['남은 수량'] || 0), safe = Number(s['안전 수량'] || 0), lead = Number(s['조달 기간(일)'] || 7);\n  const days = avg > 0 ? Math.floor(left / avg) : null;\n  const status = (left <= safe || (days !== null && days <= 3)) ? '부족' : (days !== null && days <= lead + 7) ? '곧 소진' : '정상';\n  return { name: s['품목'], spec: s['규격/모델'] || '', maker: s['업체(제조회사명)'] || '', unit: s['관리단위'] || '개', stock: r1(left), safe, days, used30: r1(used), lead, status };\n}).sort((a, b) => ({ 부족: 0, '곧 소진': 1, 정상: 2 }[a.status] - { 부족: 0, '곧 소진': 1, 정상: 2 }[b.status]) || ((a.days ?? 9999) - (b.days ?? 9999)));\n\n// 최근 기록 15건\nconst since120 = now.minus({ days: 120 });\nconst recent = logs.map(l => ({ d: at(l['일시']), l })).filter(x => x.d.isValid && x.d >= since120).sort((a, b) => b.d - a.d).slice(0, 1000)\n  .map(({ d, l }) => ({ at: d.toFormat('MM/dd HH:mm'), date: d.toFormat('yyyy-MM-dd'), name: l['품목'], kind: l['구분'], qty: l['말한 수량'] || l['수량'], unit: l['말한 단위'] || '', place: l['사용처'] || '', who: mask(l['보낸 사람']) }));\n\n// 최근 발주 요청 묶음\nconst groups = {};\nreqs.forEach(r => { const b = String(r['요청ID']).split('-')[0]; (groups[b] = groups[b] || []).push(r); });\nconst last = Object.keys(groups).sort((a, b) => Number(b) - Number(a))[0];   // 묶음 번호(실행 번호)가 클수록 최근 점검\nconst byName = Object.fromEntries(items.map(i => [i['품목'], i]));\nconst erpOf = (name) => { const i = byName[name] || {}; return { 품목명: i['양식 품목명'] || name, 규격: i['양식 규격/모델'] || i['규격/모델'] || '', 단위: i['양식 단위'] || i['관리단위'] || '',\n  기능용도: i['기능/용도'] || '', 센터: i['실험실습센터'] || '', 사용구분: i['사용구분'] || '', 사용공간: i['사용공간'] || '', 신청사유: i['신청사유'] || '', 업체: i['업체(제조회사명)'] || '' }; };\n// 구매 사유: 화면과 학교 양식에는 짧게, 자세한 계산식은 basisDetail(시트 원문)\nconst shortWhy = (full, unit) => {\n  const s = String(full || ''), g = (re) => { const m = s.match(re); return m ? Number(m[1]) : null; };\n  const days = g(/약 (\\d+)일 뒤/), avg = g(/일평균 ([\\d.]+)/), lead = g(/조달 (\\d+)일/), safe = g(/안전 ([\\d.]+)/);\n  if (!avg) return safe !== null ? `최근 사용 없음 · 안전 수량 ${safe}${unit}까지 채움` : s.split(' | ').pop();\n  const parts = [days !== null && days < 999 ? (days <= 0 ? '오늘 소진' : `약 ${days}일 뒤 소진`) : '', (avg >= 1 ? `하루 평균 ${avg}${unit} 사용` : `최근 30일 ${g(/최근 30일(?: 출고)? ([\\d.]+)/) ?? Math.round(avg * 300) / 10}${unit} 사용`), lead !== null ? `${lead + 30}일분 주문` : ''];\n  return parts.filter(Boolean).join(' · ');\n};\nconst order = last ? groups[last].map(r => ({ erp: erpOf(r['품목']), stockNow: Number(r['현보유']) || 0, no: Number(String(r['요청ID']).split('-').pop()) || 0, name: r['품목'], qty: r['추천 수량'], unit: r['단위'] || '',\n  spec: r['규격/모델'] || '', price: Number(r['추정단가(VAT포함)']) || 0, basis: shortWhy(r['수량산출근거'], r['단위'] || ''), basisDetail: String(r['수량산출근거'] || '').split(' | ').pop(), reason: r['AI 이유'] || '', processedAt: r['처리일시'] || '',\n  amount: Number(r['추정금액']) || 0, level: String(r['수량산출근거'] || '').startsWith('긴급') ? '긴급' : '주의', status: r['상태'] || '대기' })).sort((a, b) => a.no - b.no) : [];\n\nconst since7 = now.minus({ days: 7 });\nreturn [{ json: {\n  ok: true, updatedAt: now.toFormat('yyyy-MM-dd HH:mm'),\n  counts: { low: stock.filter(s => s.status === '부족').length, soon: stock.filter(s => s.status === '곧 소진').length,\n    ok: stock.filter(s => s.status === '정상').length, used7: logs.filter(l => l['구분'] === '출고' && at(l['일시']) >= since7).length },\n  stock, recent,\n  order: { requestedAt: last ? String(groups[last][0]['요청일시'] || '') : '', items: order,\n    approvedAmount: order.filter(o => o.status === '승인').reduce((s, o) => s + o.amount, 0) },\n} }];\n"
+      },
+      "id": "714d692f-0bd2-425a-a559-acd8da37b7c1",
+      "name": "현황 정리",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1408,
+        2640
+      ]
+    },
+    {
+      "parameters": {
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Access-Control-Allow-Origin",
+                "value": "*"
+              }
+            ]
+          }
+        }
+      },
+      "id": "469b74f8-ac52-43e8-a340-2c9f17aa8841",
+      "name": "현황 응답",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1616,
+        2640
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 흐름 E · 웹 현황판 API (보기 전용)\nGET /webhook/supply-overview → 품목·입출고 기록·발주 요청을 읽어 재고 현황, 최근 기록, 최근 발주 요청을 돌려줌",
+        "height": 320,
+        "width": 1440,
+        "color": 4
+      },
+      "id": "11668d98-45f2-4c49-a808-0a606485e562",
+      "name": "메모 E",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        400,
+        2528
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "editMessageText",
+        "chatId": "={{ $('승인 해석').first().json.chatId }}",
+        "messageId": "={{ $('승인 해석').first().json.messageId }}",
+        "replyMarkup": "inlineKeyboard",
+        "text": "={{ $('승인 메시지 다시 쓰기').first().json.text }}",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "주문서 열기",
+                    "additionalFields": {
+                      "url": "={{ String($('설정').first().json.현황판주소).trim().replace(/\\/+$/, '') + '/#ordersheet' }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {}
+      },
+      "id": "b0e2c874-2f1d-42dd-aaa3-783c44664106",
+      "name": "승인 메시지 마무리 (주문서)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2784,
+        1024
+      ],
+      "webhookId": "d7aa77c7-0ef6-4d4d-991e-3d9c13c73ea7",
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "519b7693-b4c7-427c-a4f3-891008349f46",
+              "leftValue": "={{ /^https?:\\/\\//.test(String($('설정').first().json.현황판주소 || '').trim()) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "6e2d64b2-1210-4f70-aa71-4e4a4b325417",
+      "name": "현황판 주소 있음?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2560,
+        1120
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "stock-upload",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "*"
+        }
+      },
+      "id": "807f6065-2f89-4d7c-8b07-a5f2851b7a8f",
+      "name": "재고 올리기 API",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        528,
+        3040
+      ],
+      "webhookId": "39985fc5-59ae-415b-b48f-ca9ec31ad582"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "품목"
+        },
+        "options": {}
+      },
+      "id": "ac47b69d-b092-450e-9c2e-d7a892e81ef7",
+      "name": "품목 읽기 (올리기)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        736,
+        3040
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// [API] 재고 올리기 검토: 올린 표를 품목과 맞춰 보고, 반영할 내용(남은 수량 변경 + 기록)을 만들어 둠\n//   mode=check → 검토 결과만 돌려줌 / mode=apply → 오류가 없을 때 시트에 반영\nconst body = $('재고 올리기 API').first().json.body || {};\nlet rows = [];\ntry { rows = JSON.parse(body.payload || '[]'); } catch (e) { rows = []; }\nconst mode = body.mode === 'apply' ? 'apply' : 'check';\nconst items = $('품목 읽기 (올리기)').all().map(i => i.json).filter(r => r['품목'] && String(r['구분'] || '소모품') === '소모품');\nconst norm = s => String(s || '').replace(/\\s+/g, '').toLowerCase();\nconst find = name => { const n = norm(name); if (!n) return null;\n  return items.find(i => norm(i['품목']) === n) || items.find(i => String(i['별칭'] || '').split(',').some(a => norm(a) === n)) || null; };\nconst r2 = x => Math.round(x * 100) / 100;\nconst now = $now.setZone('Asia/Seoul').toFormat('yyyy-MM-dd HH:mm:ss');\nconst state = {}, result = [], logs = [];\n(Array.isArray(rows) ? rows : []).slice(0, 500).forEach((r, idx) => {\n  const line = Number(r.line) || idx + 2;\n  const kindRaw = String(r.kind || '').trim();\n  const qtyStr = String(r.qty ?? '').replace(/,/g, '').trim();\n  if (!String(r.name || '').trim() && !qtyStr) return;                       // 빈 줄은 건너뜀\n  const kind = /실사|조사|확인/.test(kindRaw) ? '실사' : (/입고|채움|들어|구매/.test(kindRaw) || !kindRaw) ? '입고' : null;\n  const it = find(r.name), q = Number(qtyStr);\n  let error = '';\n  if (!it) error = '시트에 없는 품목이에요';\n  else if (qtyStr === '') error = '수량이 비어 있어요';\n  else if (!isFinite(q) || q < 0) error = '수량은 0 이상의 숫자로 적어 주세요';\n  else if (!kind) error = \"구분은 '입고' 또는 '실사'로 적어 주세요\";\n  else if (kind === '입고' && q === 0) error = '입고 수량이 0이에요';\n  if (error) { result.push({ line, name: String(r.name || ''), kind: kindRaw, qty: r.qty ?? '', ok: false, error }); return; }\n  const name = it['품목'], unit = it['관리단위'] || '';\n  const before = name in state ? state[name] : Number(it['남은 수량'] || 0);\n  const after = r2(kind === '입고' ? before + q : q);\n  const diff = r2(after - before);\n  state[name] = after;\n  result.push({ line, name, unit, kind, qty: q, before: r2(before), after, diff, ok: true, memo: String(r.memo || '') });\n  logs.push({ 일시: now, 품목: name, 구분: kind === '입고' ? '입고' : '조정', 수량: kind === '입고' ? q : diff,\n    '말한 수량': kind === '입고' ? q : after, '말한 단위': unit, 사용처: '재고 올리기', '보낸 사람': 'web:upload',\n    '원문 메시지': `${kind} ${q}${unit}${kind === '실사' ? ` (이전 ${r2(before)} → ${after})` : ''}${r.memo ? ' · ' + r.memo : ''}` });\n});\nconst updates = Object.entries(state).map(([품목, 남은수량]) => ({ 품목, 남은수량 }));\nconst bad = result.filter(x => !x.ok).length;\nreturn [{ json: { mode, apply: mode === 'apply' && updates.length > 0 && bad === 0, okCount: result.length - bad, badCount: bad, rows: result, updates, logs, at: now } }];\n"
+      },
+      "id": "7b3cb601-e614-42ad-977a-ad081ad3c056",
+      "name": "재고 올리기 검토",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        3040
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "ca6e810f-44e0-4391-9be4-f9b565f8bb8a",
+              "leftValue": "={{ $json.apply === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "2619ef54-3c20-4642-b939-9619eb6a28fc",
+      "name": "반영할까?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1184,
+        3040
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 남은 수량을 바꿀 품목 목록\nreturn $('재고 올리기 검토').first().json.updates.map(u => ({ json: u }));\n"
+      },
+      "id": "31e088f5-bfa7-4232-94e9-4c60eb26ead2",
+      "name": "바꿀 품목",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1408,
+        2928
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "품목"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "품목": "={{ $json.품목 }}",
+            "남은 수량": "={{ $json.남은수량 }}"
+          },
+          "matchingColumns": [
+            "품목"
+          ],
+          "schema": [
+            {
+              "id": "품목",
+              "displayName": "품목",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "별칭",
+              "displayName": "별칭",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "남은 수량",
+              "displayName": "남은 수량",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "안전 수량",
+              "displayName": "안전 수량",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "조달 기간(일)",
+              "displayName": "조달 기간(일)",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "최소 발주 단위",
+              "displayName": "최소 발주 단위",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "1b90def3-1f22-4d77-ac36-4c6b13e7f5b6",
+      "name": "남은 수량 바꾸기",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1616,
+        2928
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// 입출고 기록에 남길 줄 목록 (입고 / 실사 조정)\nreturn $('재고 올리기 검토').first().json.logs.map(l => ({ json: l }));\n"
+      },
+      "id": "20d05e7e-bb20-4f10-a858-1797e4483d49",
+      "name": "남길 기록",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1840,
+        2928
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "입출고 기록"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "일시": "={{ $json['일시'] }}",
+            "품목": "={{ $json['품목'] }}",
+            "구분": "={{ $json['구분'] }}",
+            "수량": "={{ $json['수량'] }}",
+            "말한 수량": "={{ $json['말한 수량'] }}",
+            "말한 단위": "={{ $json['말한 단위'] }}",
+            "사용처": "={{ $json['사용처'] }}",
+            "보낸 사람": "={{ $json['보낸 사람'] }}",
+            "원문 메시지": "={{ $json['원문 메시지'] }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "일시",
+              "displayName": "일시",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "품목",
+              "displayName": "품목",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "구분",
+              "displayName": "구분",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "수량",
+              "displayName": "수량",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "말한 수량",
+              "displayName": "말한 수량",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "말한 단위",
+              "displayName": "말한 단위",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "사용처",
+              "displayName": "사용처",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "보낸 사람",
+              "displayName": "보낸 사람",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "원문 메시지",
+              "displayName": "원문 메시지",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "29fc69aa-703e-4e4d-9f84-38e84a12b4f6",
+      "name": "기록 남기기",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2064,
+        2928
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// [API] 재고 올리기 결과: 검토 결과와 실제 반영 여부를 돌려줌\nconst r = $('재고 올리기 검토').first().json;\nreturn [{ json: { ok: true, mode: r.mode, applied: r.apply, okCount: r.okCount, badCount: r.badCount,\n  changed: r.apply ? r.updates.length : 0, rows: r.rows, at: r.at } }];\n"
+      },
+      "id": "dd3c2eec-4cd2-464f-aa53-8744babfa597",
+      "name": "올리기 결과",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2288,
+        3040
+      ]
+    },
+    {
+      "parameters": {
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Access-Control-Allow-Origin",
+                "value": "*"
+              }
+            ]
+          }
+        }
+      },
+      "id": "5c47f3a9-55c1-4470-bc75-bf519bcadc60",
+      "name": "올리기 응답",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2496,
+        3040
+      ]
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.1-flash-lite",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1744,
+        640
+      ],
+      "id": "361000c8-246c-4ac0-a17f-f62f4a4caa9b",
+      "name": "Google Gemini Chat Model1",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "YOUR_GEMINI_CREDENTIAL_ID",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "메신저 메시지 수신": {
+      "main": [
+        [
+          {
+            "node": "설정",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "매일 09:00": {
+      "main": [
+        [
+          {
+            "node": "설정",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "설정": {
+      "main": [
+        [
+          {
+            "node": "승인 버튼?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "흐름 구분": {
+      "main": [
+        [
+          {
+            "node": "입력 정리",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "재고현황 조회",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "품목 목록 조회": {
+      "main": [
+        [
+          {
+            "node": "품목 묶기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "품목 묶기": {
+      "main": [
+        [
+          {
+            "node": "AI 말 해석",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI 말 해석": {
+      "main": [
+        [
+          {
+            "node": "단위 환산·검증",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "해석 성공?": {
+      "main": [
+        [
+          {
+            "node": "입출고 기록 추가",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "채널? (되묻기)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "입출고 기록 추가": {
+      "main": [
+        [
+          {
+            "node": "남은 수량 계산",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "남은 수량 계산": {
+      "main": [
+        [
+          {
+            "node": "남은 수량 갱신",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "남은 수량 갱신": {
+      "main": [
+        [
+          {
+            "node": "채널? (기록)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "출력 형식 (말 해석)": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI 말 해석",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "재고현황 조회": {
+      "main": [
+        [
+          {
+            "node": "30일 사용 기록 조회",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "30일 사용 기록 조회": {
+      "main": [
+        [
+          {
+            "node": "소진일 계산",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "소진일 계산": {
+      "main": [
+        [
+          {
+            "node": "긴급도 분류",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "발주 대상 정리",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "긴급도 분류": {
+      "main": [
+        [],
+        [],
+        [
+          {
+            "node": "일일 점검 로그",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "출력 형식 (발주 추천)": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI 발주 추천",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI 발주 추천": {
+      "main": [
+        [
+          {
+            "node": "발주 요청 만들기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "발주 요청 저장": {
+      "main": [
+        [
+          {
+            "node": "승인 메시지 만들기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "단위 환산·검증": {
+      "main": [
+        [
+          {
+            "node": "해석 성공?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI 말 해석",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "웹 채팅": {
+      "main": [
+        [
+          {
+            "node": "설정",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "입력 정리": {
+      "main": [
+        [
+          {
+            "node": "품목 목록 조회",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "채널? (기록)": {
+      "main": [
+        [
+          {
+            "node": "기록 결과 답장",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "웹 답장 (기록)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "채널? (되묻기)": {
+      "main": [
+        [
+          {
+            "node": "되묻기",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "웹 답장 (되묻기)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "승인 버튼?": {
+      "main": [
+        [
+          {
+            "node": "승인 해석",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "흐름 구분",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "승인 해석": {
+      "main": [
+        [
+          {
+            "node": "발주 요청 읽기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "승인 결과 기록": {
+      "main": [
+        [
+          {
+            "node": "승인 메시지 다시 쓰기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "버튼 응답": {
+      "main": [
+        [
+          {
+            "node": "화면 선택",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "발주 대상 정리": {
+      "main": [
+        [
+          {
+            "node": "AI 발주 추천",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "발주 요청 만들기": {
+      "main": [
+        [
+          {
+            "node": "발주 요청 저장",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "승인 메시지 만들기": {
+      "main": [
+        [
+          {
+            "node": "전체 내역 보내기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "발주 요청 읽기": {
+      "main": [
+        [
+          {
+            "node": "승인 대상 결정",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "승인 대상 결정": {
+      "main": [
+        [
+          {
+            "node": "변경 있음?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "변경 있음?": {
+      "main": [
+        [
+          {
+            "node": "승인 결과 기록",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "승인 메시지 다시 쓰기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "승인 메시지 다시 쓰기": {
+      "main": [
+        [
+          {
+            "node": "버튼 응답",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "화면 선택": {
+      "main": [
+        [
+          {
+            "node": "현황판 주소 있음?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "상세 화면 표시",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "전체 내역 보내기": {
+      "main": [
+        [
+          {
+            "node": "담당자 승인 요청",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "목록 API": {
+      "main": [
+        [
+          {
+            "node": "발주 요청 읽기 (목록)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "발주 요청 읽기 (목록)": {
+      "main": [
+        [
+          {
+            "node": "목록 정리",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "목록 정리": {
+      "main": [
+        [
+          {
+            "node": "목록 응답",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "처리 API": {
+      "main": [
+        [
+          {
+            "node": "발주 요청 읽기 (처리)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "발주 요청 읽기 (처리)": {
+      "main": [
+        [
+          {
+            "node": "처리 결정",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "처리 결정": {
+      "main": [
+        [
+          {
+            "node": "바꿀 것 있음?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "바꿀 것 있음?": {
+      "main": [
+        [
+          {
+            "node": "처리 결과 기록",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "처리 결과 정리",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "처리 결과 기록": {
+      "main": [
+        [
+          {
+            "node": "처리 결과 정리",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "처리 결과 정리": {
+      "main": [
+        [
+          {
+            "node": "처리 응답",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "점검 실행 API": {
+      "main": [
+        [
+          {
+            "node": "설정",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "현황 API": {
+      "main": [
+        [
+          {
+            "node": "품목 읽기 (현황)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "품목 읽기 (현황)": {
+      "main": [
+        [
+          {
+            "node": "기록 읽기 (현황)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "기록 읽기 (현황)": {
+      "main": [
+        [
+          {
+            "node": "발주 요청 읽기 (현황)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "발주 요청 읽기 (현황)": {
+      "main": [
+        [
+          {
+            "node": "현황 정리",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "현황 정리": {
+      "main": [
+        [
+          {
+            "node": "현황 응답",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "현황판 주소 있음?": {
+      "main": [
+        [
+          {
+            "node": "승인 메시지 마무리 (주문서)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "승인 메시지 마무리",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "재고 올리기 API": {
+      "main": [
+        [
+          {
+            "node": "품목 읽기 (올리기)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "품목 읽기 (올리기)": {
+      "main": [
+        [
+          {
+            "node": "재고 올리기 검토",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "재고 올리기 검토": {
+      "main": [
+        [
+          {
+            "node": "반영할까?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "반영할까?": {
+      "main": [
+        [
+          {
+            "node": "바꿀 품목",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "올리기 결과",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "바꿀 품목": {
+      "main": [
+        [
+          {
+            "node": "남은 수량 바꾸기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "남은 수량 바꾸기": {
+      "main": [
+        [
+          {
+            "node": "남길 기록",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "남길 기록": {
+      "main": [
+        [
+          {
+            "node": "기록 남기기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "기록 남기기": {
+      "main": [
+        [
+          {
+            "node": "올리기 결과",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "올리기 결과": {
+      "main": [
+        [
+          {
+            "node": "올리기 응답",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI 발주 추천",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "meta": {},
+  "nodeGroups": [],
+  "tags": []
+}

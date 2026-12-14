@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#FFFFFF">
+  <title>소모품 관리</title>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <link rel="stylesheet" href="style.css?v=1206q">
+</head>
+<body>
+  <div class="shell">
+    <nav class="nav" aria-label="메뉴">
+      <div class="brand"><span class="mark" aria-hidden="true"></span><div><b id="place">소모품 관리</b><small id="desc"></small></div></div>
+      <a href="#overview" data-tab="overview">
+        <svg viewBox="0 0 24 24"><path d="M4 13h6V4H4zm10 7h6v-9h-6zM4 20h6v-4H4zm10-16v4h6V4z"/></svg><span>개요</span></a>
+      <a href="#stock" data-tab="stock">
+        <svg viewBox="0 0 24 24"><path d="M4 5h16v4H4zm0 6h16v4H4zm0 6h16v3H4z"/></svg><span>재고</span><em id="nLow"></em></a>
+      <a href="#orders" data-tab="orders">
+        <svg viewBox="0 0 24 24"><path d="M7 3h10l3 4v14H4V7zm0 0v4h13M9 12h6M9 16h6"/></svg><span>발주 요청</span><em id="nWait"></em></a>
+      <a href="#logs" data-tab="logs">
+        <svg viewBox="0 0 24 24"><path d="M12 7v5l3 2M12 21a9 9 0 1 1 0-18 9 9 0 0 1 0 18z"/></svg><span>기록</span></a>
+      <a href="#upload" data-tab="upload">
+        <svg viewBox="0 0 24 24"><path d="M12 15V4m0 0-4 4m4-4 4 4M5 15v4h14v-4"/></svg><span>재고 올리기</span></a>
+      <a class="botlink" id="bot" target="_blank" rel="noopener">텔레그램 열기</a>
+    </nav>
+
+    <div class="main" id="main">
+      <header class="bar">
+        <div>
+          <h1 id="pageTitle">개요</h1>
+          <p id="updated">불러오는 중…</p>
+        </div>
+        <button class="btn" id="refresh" type="button">
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg>새로고침</button>
+      </header>
+
+      <!-- 개요 -->
+      <section class="view" id="v-overview">
+        <div class="kpis" id="kpis"></div>
+        <div class="cols">
+          <div class="card">
+            <div class="ch"><h2>지금 확인할 품목</h2><a href="#stock" class="more">재고 전체</a></div>
+            <ul class="rows" id="attention"></ul>
+          </div>
+          <div class="stack">
+            <div class="card">
+              <div class="ch"><h2>오늘 발주 요청</h2><a href="#orders" class="more">자세히</a></div>
+              <div id="orderMini"></div>
+            </div>
+            <div class="card">
+              <div class="ch"><h2>최근 기록</h2><a href="#logs" class="more">전체</a></div>
+              <ul class="feed" id="feedMini"></ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 재고 -->
+      <section class="view" id="v-stock" hidden>
+        <div class="card flush pane-list">
+          <div class="stbar">
+            <div class="stsum" id="seg" aria-label="상태별 건수">
+              <span class="st all" data-f="all">전체<b></b></span><span class="st low" data-f="부족">부족<b></b></span><span class="st soon" data-f="곧 소진">곧 소진<b></b></span><span class="st ok" data-f="정상">정상<b></b></span>
+            </div>
+          </div>
+          <div class="filters" id="filters">
+            <label>상태<select id="fStatus"><option value="all">전체</option><option value="부족">부족</option><option value="곧 소진">곧 소진</option><option value="정상">정상</option></select></label>
+            <label hidden>분류<select id="fCat"></select></label>
+            <label>제조사<select id="fMaker"></select></label>
+            <label>발주<select id="fOrd"><option value="">전체</option><option value="any">요청 있음</option><option value="대기">대기</option><option value="승인">승인</option><option value="보류">보류</option><option value="none">요청 없음</option></select></label>
+            <label>소진 예상<select id="fDays"><option value="">전체</option><option value="7">7일 이내</option><option value="30">30일 이내</option><option value="none">사용 없음</option></select></label>
+            <button class="btn sm" id="fReset" type="button" hidden>필터 초기화</button>
+            <input id="q" type="search" placeholder="품목 · 규격 · 제조사로 찾기">
+          </div>
+          <div class="tw" id="stockTable"></div>
+          <p class="note" id="stockNote"></p>
+        </div>
+      </section>
+
+      <!-- 발주 요청 -->
+      <section class="view" id="v-orders" hidden>
+        <div class="sheet" id="sheet">
+          <div class="ch">
+            <div><h2>주문서</h2><p class="hint" id="sheetHint">승인된 품목이 주문서에 모여요.</p></div>
+            <div class="acts">
+              <button class="btn primary" id="erp" type="button" title="통합정보시스템 소모품 신청 양식 칸 순서 그대로"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14"/></svg>학교 신청 양식으로 내려받기</button>
+              <button class="btn" id="csv" type="button"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14"/></svg>엑셀로 내려받기</button>
+              <button class="btn" id="print" type="button"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M7 9V4h10v5M7 17H5v-6h14v6h-2M8 14h8v6H8z"/></svg>인쇄</button>
+            </div>
+          </div>
+          <div class="print-head" aria-hidden="true"><b>소모품 구매 요청</b><span id="printMeta"></span></div>
+          <div class="tw"><table class="otable" id="sheetTable"></table></div>
+        </div>
+        <div class="otools" id="otools">
+          <div class="seg" id="oseg" aria-label="주문서와 처리 상태별로 보기"></div>
+        </div>
+        <div id="orderCards"></div>
+        <p class="note">텔레그램에서 승인한 품목이 주문서에 들어와요. 내려받기와 인쇄는 가장 최근 점검의 주문서(승인 품목)로 만들어져요.</p>
+      </section>
+
+      <!-- 기록 -->
+      <section class="view" id="v-logs" hidden>
+        <div class="card flush">
+          <div class="tools ltools">
+            <div class="range"><input id="dFrom" type="date" aria-label="시작일"><span>~</span><input id="dTo" type="date" aria-label="종료일"></div>
+            <div class="seg" id="lseg">
+              <button type="button" data-d="all" class="on">전체</button><button type="button" data-d="1">오늘</button><button type="button" data-d="7">7일</button><button type="button" data-d="30">30일</button>
+            </div>
+            <span class="lcount" id="lcount"></span>
+          </div>
+          <div class="lhead"><span>시간</span><span>품목</span><span>구분</span><span>수량</span><span>사용 장소</span><span>기록</span></div>
+          <ul class="feed big scroll" id="feedAll"></ul>
+        </div>
+      </section>
+
+      <!-- 재고 올리기 -->
+      <section class="view" id="v-upload" hidden>
+        <div class="card">
+          <div class="ch">
+            <div><h2>엑셀로 재고 한 번에 반영하기</h2><p class="hint">물건이 들어왔을 때(입고)나 직접 세어 본 개수로 맞출 때(실사) 써요. 반영 내용은 n8n이 확인해서 시트에 기록해요.</p></div>
+            <div class="acts"><button class="btn" id="tpl" type="button"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14"/></svg>양식 내려받기</button></div>
+          </div>
+          <ol class="steps">
+            <li><b>양식 내려받기</b><span>지금 품목과 남은 수량이 미리 채워져 있어요.</span></li>
+            <li><b>바뀐 품목만 적기</b><span>구분에 입고 또는 실사, 수량을 적어요. 빈 줄은 건너뛰어요.</span></li>
+            <li><b>올리고 확인 후 반영</b><span>문제 있는 줄은 표시해 드려요.</span></li>
+          </ol>
+          <label class="drop" id="drop">
+            <input type="file" id="file" accept=".xlsx,.xls,.csv">
+            <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M12 15V4m0 0-4 4m4-4 4 4M5 15v4h14v-4"/></svg>
+            <b id="dropText">파일을 여기로 끌어다 놓거나 눌러서 고르세요</b>
+            <span>엑셀(.xlsx) 또는 CSV</span>
+          </label>
+          <div id="upResult"></div>
+        </div>
+      </section>
+    </div>
+  </div>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script src="config.js?v=1206q"></script>
+  <script src="app.js?v=1206q"></script>
+</body>
+</html>

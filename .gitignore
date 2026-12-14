@@ -1,0 +1,3 @@
+# 실제 서버 주소가 들어가는 설정 파일은 올리지 않습니다 (config.example.js를 복사해서 사용)
+dashboard/config.js
+.DS_Store
